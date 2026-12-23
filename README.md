@@ -13,12 +13,10 @@ This repository contains the end-to-end replication pipeline (Python + Stata 17)
 
 ---
 
-## 📄 Documents
+## 📄 Document
 
-| Document | Description |
-|---|---|
-| **[PhD Writing Sample (PDF, 11 pp., Dec 2026)](docs/Khalilzadeh_PhD_Writing_Sample_Places_and_People.pdf)** | *Places and People: Spatial Inequality Across Iranian Provinces and Cities and Its Co-Movement with Interpersonal Inequality, 1992–2024.* Standalone academic paper built from the full December 2026 pipeline. |
-| **[M.Sc. Thesis Proposal (PDF, 30 pp., Nov 2026)](docs/Khalilzadeh_Thesis_Proposal.pdf)** | *Places and People: The Evolution of Spatial Inequality in Iran and Its Relation to Interpersonal Inequality.* Original proposal ([LaTeX source](docs/proposal_latex/), [summary](docs/proposal_summary.md)). |
+- **[PhD Writing Sample (PDF, 11 pp., Dec 2026)](docs/Khalilzadeh_PhD_Writing_Sample_Places_and_People.pdf)** — *Places and People: Spatial Inequality Across Iranian Provinces and Cities and Its Co-Movement with Interpersonal Inequality, 1992–2024.* Standalone paper built from the full December 2026 pipeline.  
+  *(Historical materials from the November 2026 M.Sc. proposal-defense stage are archived in [`docs/archive/`](docs/archive/).)*
 
 <p align="center">
   <img src="output/figures/Map1_VIIRS_NTL_and_FlareMask_Zoom.png" width="92%" alt="Iran VIIRS Nighttime Lights, Gas Flares, and Pixel-Level Urban-Protected Masking">
@@ -91,9 +89,7 @@ This pipeline resolves these constraints and documents three core findings (all 
 .
 ├── docs/
 │   ├── Khalilzadeh_PhD_Writing_Sample_Places_and_People.pdf   # Primary Dec 2026 writing sample (11 pp.)
-│   ├── Khalilzadeh_Thesis_Proposal.pdf                        # Original Nov 2026 proposal (30 pp.)
-│   ├── proposal_latex/                                        # Proposal LaTeX source & figures
-│   └── proposal_summary.md                                    # Condensed proposal summary
+│   └── archive/                                               # Archived Nov 2026 proposal-defense materials
 ├── data/
 │   ├── README.md                                              # Raw input inventory & provenance
 │   └── shapefile/                                             # Iran 31-province ESRI shapefile
