@@ -1,0 +1,887 @@
+-------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  c:\Users\ars\Desktop\Econ\Thesis\Carbon\Tables\Stata_Log_01_Provin
+> cial_Calibration.log
+  log type:  text
+ opened on:  18 Dec 2026, 18:42:59
+
+. 
+. * Prepare postfile to export exact Stata regression estimates cleanly to CSV
+. tempname memhold
+
+. tempfile cal_res
+
+. postfile `memhold' str36 Spec str14 Geography str12 Window int(N_obs N_prov) 
+> ///
+>     double(beta se_beta p_beta gamma se_gamma r2 r2_within ho1402_rmse) using
+>  "`cal_res'", replace
+(file C:\Users\ars\AppData\Local\Temp\ST_3130_000001.tmp not found)
+
+. 
+. * ===========================================================================
+> ===
+. * PART 1: 30-PROVINCE PRIMARY PANEL CALIBRATIONS (1383-1401, 1383-1402, 1391-
+> 1402)
+. * ===========================================================================
+> ===
+. use "$cdata\Provincial_Panel_30provs_1371_1403.dta", clear
+
+. encode Province, gen(prov_id)
+
+. xtset prov_id Year_SH
+
+Panel variable: prov_id (strongly balanced)
+ Time variable: Year_SH, 1371 to 1403
+         Delta: 1 unit
+
+. 
+. gen double ln_gdp_no     = ln(G_Spl_NonOil_1400)
+(390 missing values generated)
+
+. gen double ln_gdp_tot    = ln(G_Spl_Total_1400)
+(390 missing values generated)
+
+. gen double ln_off_no     = ln(G_Off_NonOil_1400)
+(600 missing values generated)
+
+. gen double ln_gdppc_no   = ln(G_Spl_NonOil_1400 / Population)
+(390 missing values generated)
+
+. gen double ln_ntl_10     = ln(NTL_mask10km)
+
+. gen double ln_ntl_10d    = ln(NTL_mask10km_dyn)
+
+. gen double ln_ntl_5      = ln(NTL_mask5km)
+
+. gen double ln_ntl_raw    = ln(NTL_unmasked)
+
+. gen double ln_viirs_10   = ln(VIIRS_mask10km)
+(600 missing values generated)
+
+. gen double ln_topcod     = ln(TopCoded_Pixels + 1)
+
+. gen double ln_lowcod     = ln(LowCoded_Pixels + 1)
+
+. gen double trend83       = Year_SH - 1383
+
+. gen double trend91       = Year_SH - 1391
+
+. gen byte   flare_prov    = inlist(Province, "Bushehr", "Khuzestan", "Ilam", "
+> Kohgiluyeh & Boyerahmad")
+
+. 
+. * Helper program to run xtreg,fe cluster(prov_id), compute Holdout 1402 RMSE,
+>  and post results
+. capture program drop run_cal_spec
+
+. program define run_cal_spec
+  1.     args spec_name geo_lbl win_lbl depvar ntlvar trvar cond check_ho is_pc
+  2.     xtreg `depvar' `ntlvar' `trvar' if `cond', fe vce(cluster prov_id)
+  3.     local N = e(N)
+  4.     local G = e(N_g)
+  5.     local b = _b[`ntlvar']
+  6.     local seb = _se[`ntlvar']
+  7.     local tb = `b' / `seb'
+  8.     local pb = 2 * ttail(e(df_r), abs(`tb'))
+  9.     local g = _b[`trvar']
+ 10.     local seg = _se[`trvar']
+ 11.     local r2w = e(r2_w)
+ 12.     local r2o = e(r2_o)
+ 13. 
+.     local ho_rmse = .
+ 14.     if `check_ho' == 1 {
+ 15.         quietly areg `depvar' `ntlvar' `trvar' if `cond', absorb(prov_id)
+ 16.         tempvar xb_lin d_sample d_prov xbd_full err sq
+ 17.         quietly predict double `xb_lin', xb
+ 18.         quietly predict double `d_sample' if e(sample), d
+ 19.         quietly bysort prov_id: egen double `d_prov' = mean(`d_sample')
+ 20.         quietly gen double `xbd_full' = `xb_lin' + `d_prov'
+ 21.         if `is_pc' == 1 {
+ 22.             quietly gen double `err' = (`xbd_full' + ln(Population)) - ln(
+> G_Off_NonOil_1400) if Year_SH == 1402
+ 23.         }
+ 24.         else if "`depvar'" == "ln_gdp_tot" {
+ 25.             quietly gen double `err' = `xbd_full' - ln(G_Off_Total_1400) i
+> f Year_SH == 1402
+ 26.         }
+ 27.         else {
+ 28.             quietly gen double `err' = `xbd_full' - ln(G_Off_NonOil_1400) 
+> if Year_SH == 1402
+ 29.         }
+ 30.         quietly gen double `sq' = `err'^2
+ 31.         quietly summarize `sq' if Year_SH == 1402
+ 32.         local ho_rmse = sqrt(r(mean))
+ 33.         di as txt "  -> Holdout 1402 LogRMSE [`spec_name'] = " as res %7.4
+> f `ho_rmse'
+ 34.     }
+ 35.     post $mem_global ("`spec_name'") ("`geo_lbl'") ("`win_lbl'") (`N') (`G
+> ') ///
+>         (`b') (`seb') (`pb') (`g') (`seg') (`r2o') (`r2w') (`ho_rmse')
+ 36. end
+
+. 
+. global mem_global `memhold'
+
+. 
+. di "=== (1) 30-Prov Primary Total-Level FE: Non-Oil + 10km NTL (1383-1401) ==
+> ="
+=== (1) 30-Prov Primary Total-Level FE: Non-Oil + 10km NTL (1383-1401) ===
+
+. run_cal_spec "30P_TotalFE_NO_83_01" "30_Provinces" "1383-1401" ln_gdp_no ln_n
+> tl_10 trend83 "inrange(Year_SH,1383,1401)" 1 0
+
+Fixed-effects (within) regression               Number of obs     =        570
+Group variable: prov_id                         Number of groups  =         30
+
+R-squared:                                      Obs per group:
+     Within  = 0.6010                                         min =         19
+     Between = 0.8365                                         avg =       19.0
+     Overall = 0.6463                                         max =         19
+
+                                                F(2,29)           =      62.11
+corr(u_i, Xb) = 0.6900                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 30 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+   ln_gdp_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+   ln_ntl_10 |   .2662437   .1027476     2.59   0.015     .0561013    .4763861
+     trend83 |   .0172397    .002252     7.66   0.000     .0126338    .0218456
+       _cons |   17.53144   1.209647    14.49   0.000     15.05744    20.00545
+-------------+----------------------------------------------------------------
+     sigma_u |   .7581967
+     sigma_e |  .11809564
+         rho |  .97631391   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+  -> Holdout 1402 LogRMSE [30P_TotalFE_NO_83_01] =  0.1286
+
+. 
+. di "=== (2) 30-Prov Full-Window Total-Level FE: Non-Oil + 10km NTL (1383-1402
+> ) ==="
+=== (2) 30-Prov Full-Window Total-Level FE: Non-Oil + 10km NTL (1383-1402) ===
+
+. run_cal_spec "30P_TotalFE_NO_83_02" "30_Provinces" "1383-1402" ln_gdp_no ln_n
+> tl_10 trend83 "inrange(Year_SH,1383,1402)" 0 0
+
+Fixed-effects (within) regression               Number of obs     =        600
+Group variable: prov_id                         Number of groups  =         30
+
+R-squared:                                      Obs per group:
+     Within  = 0.6143                                         min =         20
+     Between = 0.8375                                         avg =       20.0
+     Overall = 0.6027                                         max =         20
+
+                                                F(2,29)           =      67.70
+corr(u_i, Xb) = 0.6575                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 30 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+   ln_gdp_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+   ln_ntl_10 |   .2392057   .0814519     2.94   0.006     .0726178    .4057936
+     trend83 |   .0172035   .0021254     8.09   0.000     .0128565    .0215504
+       _cons |   17.85045   .9590504    18.61   0.000     15.88897    19.81193
+-------------+----------------------------------------------------------------
+     sigma_u |  .77347388
+     sigma_e |  .11833109
+         rho |  .97713038   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+
+. 
+. di "=== (3) 30-Prov Lessmann Exact Eq.1 (ln GDPpc on ln NTL_mean, zero shared
+>  denom, 1383-1401) ==="
+=== (3) 30-Prov Lessmann Exact Eq.1 (ln GDPpc on ln NTL_mean, zero shared denom
+> , 1383-1401) ===
+
+. run_cal_spec "30P_LessEq1_NO_83_01" "30_Provinces" "1383-1401" ln_gdppc_no ln
+> _ntl_10 trend83 "inrange(Year_SH,1383,1401)" 1 1
+
+Fixed-effects (within) regression               Number of obs     =        570
+Group variable: prov_id                         Number of groups  =         30
+
+R-squared:                                      Obs per group:
+     Within  = 0.3447                                         min =         19
+     Between = 0.1488                                         avg =       19.0
+     Overall = 0.1618                                         max =         19
+
+                                                F(2,29)           =      21.43
+corr(u_i, Xb) = 0.1089                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 30 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+ ln_gdppc_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+   ln_ntl_10 |   .1595973   .1104022     1.45   0.159    -.0662006    .3853953
+     trend83 |   .0091395   .0024721     3.70   0.001     .0040836    .0141955
+       _cons |   4.446449   1.296524     3.43   0.002      1.79476    7.098137
+-------------+----------------------------------------------------------------
+     sigma_u |  .39841105
+     sigma_e |  .11071506
+         rho |  .92831228   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+  -> Holdout 1402 LogRMSE [30P_LessEq1_NO_83_01] =  0.1148
+
+. 
+. di "=== (4) 30-Prov Pure VIIRS Official Era: Non-Oil + VIIRS 10km (1391-1401)
+>  ==="
+=== (4) 30-Prov Pure VIIRS Official Era: Non-Oil + VIIRS 10km (1391-1401) ===
+
+. run_cal_spec "30P_VIIRS_NO_91_01" "30_Provinces" "1391-1401" ln_off_no ln_vii
+> rs_10 trend91 "inrange(Year_SH,1391,1401)" 1 0
+
+Fixed-effects (within) regression               Number of obs     =        330
+Group variable: prov_id                         Number of groups  =         30
+
+R-squared:                                      Obs per group:
+     Within  = 0.4838                                         min =         11
+     Between = 0.8554                                         avg =       11.0
+     Overall = 0.6092                                         max =         11
+
+                                                F(2,29)           =      52.65
+corr(u_i, Xb) = 0.7225                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 30 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+   ln_off_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+ ln_viirs_10 |   .1333668   .0682167     1.96   0.060    -.0061521    .2728857
+     trend91 |   .0180194   .0037939     4.75   0.000     .0102601    .0257787
+       _cons |   19.33963   .7603048    25.44   0.000     17.78464    20.89463
+-------------+----------------------------------------------------------------
+     sigma_u |  .83103547
+     sigma_e |  .07962923
+         rho |  .99090219   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+  -> Holdout 1402 LogRMSE [30P_VIIRS_NO_91_01] =  0.1252
+
+. 
+. di "=== (5) 30-Prov Pure VIIRS Full Overlap: Non-Oil + VIIRS 10km (1391-1402)
+>  ==="
+=== (5) 30-Prov Pure VIIRS Full Overlap: Non-Oil + VIIRS 10km (1391-1402) ===
+
+. run_cal_spec "30P_VIIRS_NO_91_02" "30_Provinces" "1391-1402" ln_off_no ln_vii
+> rs_10 trend91 "inrange(Year_SH,1391,1402)" 0 0
+
+Fixed-effects (within) regression               Number of obs     =        360
+Group variable: prov_id                         Number of groups  =         30
+
+R-squared:                                      Obs per group:
+     Within  = 0.4891                                         min =         12
+     Between = 0.8553                                         avg =       12.0
+     Overall = 0.5307                                         max =         12
+
+                                                F(2,29)           =      55.35
+corr(u_i, Xb) = 0.6635                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 30 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+   ln_off_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+ ln_viirs_10 |   .1154161   .0638724     1.81   0.081    -.0152175    .2460498
+     trend91 |   .0179775   .0038269     4.70   0.000     .0101506    .0258043
+       _cons |   19.54265   .7104724    27.51   0.000     18.08957    20.99573
+-------------+----------------------------------------------------------------
+     sigma_u |  .84138494
+     sigma_e |  .08404599
+         rho |  .99012055   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+
+. 
+. di "=== (6) 30-Prov Dynamic 10km Mask: Non-Oil (1383-1401) ==="
+=== (6) 30-Prov Dynamic 10km Mask: Non-Oil (1383-1401) ===
+
+. run_cal_spec "30P_Dyn10km_NO_83_01" "30_Provinces" "1383-1401" ln_gdp_no ln_n
+> tl_10d trend83 "inrange(Year_SH,1383,1401)" 1 0
+
+Fixed-effects (within) regression               Number of obs     =        570
+Group variable: prov_id                         Number of groups  =         30
+
+R-squared:                                      Obs per group:
+     Within  = 0.6093                                         min =         19
+     Between = 0.8359                                         avg =       19.0
+     Overall = 0.6849                                         max =         19
+
+                                                F(2,29)           =      76.99
+corr(u_i, Xb) = 0.7120                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 30 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+   ln_gdp_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+  ln_ntl_10d |   .3031757   .1232587     2.46   0.020     .0510834     .555268
+     trend83 |   .0157556   .0025477     6.18   0.000     .0105449    .0209662
+       _cons |   17.10286   1.448445    11.81   0.000     14.14045    20.06526
+-------------+----------------------------------------------------------------
+     sigma_u |  .73599792
+     sigma_e |   .1168572
+         rho |  .97541075   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+  -> Holdout 1402 LogRMSE [30P_Dyn10km_NO_83_01] =  0.1312
+
+. 
+. di "=== (7) 30-Prov Unmasked NTL: Non-Oil (1383-1401) ==="
+=== (7) 30-Prov Unmasked NTL: Non-Oil (1383-1401) ===
+
+. run_cal_spec "30P_Unmask_NO_83_01" "30_Provinces" "1383-1401" ln_gdp_no ln_nt
+> l_raw trend83 "inrange(Year_SH,1383,1401)" 1 0
+
+Fixed-effects (within) regression               Number of obs     =        570
+Group variable: prov_id                         Number of groups  =         30
+
+R-squared:                                      Obs per group:
+     Within  = 0.5881                                         min =         19
+     Between = 0.7098                                         avg =       19.0
+     Overall = 0.4263                                         max =         19
+
+                                                F(2,29)           =      41.87
+corr(u_i, Xb) = 0.5200                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 30 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+   ln_gdp_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+  ln_ntl_raw |   .1688481   .0623065     2.71   0.011      .041417    .2962792
+     trend83 |   .0205081   .0026671     7.69   0.000     .0150532     .025963
+       _cons |   18.64052   .7409303    25.16   0.000     17.12515     20.1559
+-------------+----------------------------------------------------------------
+     sigma_u |  .82492575
+     sigma_e |  .11997699
+         rho |  .97928545   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+  -> Holdout 1402 LogRMSE [30P_Unmask_NO_83_01] =  0.1289
+
+. 
+. di "=== (8) 30-Prov Excl. 4 Flare Provinces: Non-Oil (1383-1401) ==="
+=== (8) 30-Prov Excl. 4 Flare Provinces: Non-Oil (1383-1401) ===
+
+. run_cal_spec "30P_NoFlare_NO_83_01" "30_Provinces" "1383-1401" ln_gdp_no ln_n
+> tl_10 trend83 "inrange(Year_SH,1383,1401) & flare_prov==0" 0 0
+
+Fixed-effects (within) regression               Number of obs     =        494
+Group variable: prov_id                         Number of groups  =         26
+
+R-squared:                                      Obs per group:
+     Within  = 0.6827                                         min =         19
+     Between = 0.8311                                         avg =       19.0
+     Overall = 0.4596                                         max =         19
+
+                                                F(2,25)           =      68.14
+corr(u_i, Xb) = 0.5594                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 26 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+   ln_gdp_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+   ln_ntl_10 |   .1544245   .0708053     2.18   0.039     .0085982    .3002507
+     trend83 |   .0181486    .002178     8.33   0.000      .013663    .0226343
+       _cons |   18.89477   .8317741    22.72   0.000      17.1817    20.60784
+-------------+----------------------------------------------------------------
+     sigma_u |  .77281754
+     sigma_e |  .08757653
+         rho |  .98732115   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+
+. 
+. di "=== (9) 30-Prov Total GDP Robustness: Total GDP + 10km NTL (1383-1401) ==
+> ="
+=== (9) 30-Prov Total GDP Robustness: Total GDP + 10km NTL (1383-1401) ===
+
+. run_cal_spec "30P_TotalFE_Tot_83_01" "30_Provinces" "1383-1401" ln_gdp_tot ln
+> _ntl_10 trend83 "inrange(Year_SH,1383,1401)" 1 0
+
+Fixed-effects (within) regression               Number of obs     =        570
+Group variable: prov_id                         Number of groups  =         30
+
+R-squared:                                      Obs per group:
+     Within  = 0.4321                                         min =         19
+     Between = 0.6778                                         avg =       19.0
+     Overall = 0.6310                                         max =         19
+
+                                                F(2,29)           =      25.38
+corr(u_i, Xb) = 0.6276                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 30 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+  ln_gdp_tot | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+   ln_ntl_10 |    .415061   .0910521     4.56   0.000     .2288386    .6012834
+     trend83 |   .0075253   .0038467     1.96   0.060    -.0003421    .0153927
+       _cons |   16.06937   1.062565    15.12   0.000     13.89618    18.24256
+-------------+----------------------------------------------------------------
+     sigma_u |  .75248272
+     sigma_e |  .13893824
+         rho |  .96703209   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+  -> Holdout 1402 LogRMSE [30P_TotalFE_Tot_83_01] =  0.1047
+
+. 
+. * Lessmann & Seidel (2017, Eq.1) Top-Coded & Low-Coded Pixel Controls Diagnos
+> tic
+. di "=== (10) 30-Prov Lessmann Censoring Controls (+ ln TopCod + ln LowCod, 13
+> 83-1401) ==="
+=== (10) 30-Prov Lessmann Censoring Controls (+ ln TopCod + ln LowCod, 1383-140
+> 1) ===
+
+. xtreg ln_gdp_no ln_ntl_10 trend83 ln_topcod ln_lowcod if inrange(Year_SH,1383
+> ,1401), fe vce(cluster prov_id)
+
+Fixed-effects (within) regression               Number of obs     =        570
+Group variable: prov_id                         Number of groups  =         30
+
+R-squared:                                      Obs per group:
+     Within  = 0.6195                                         min =         19
+     Between = 0.7753                                         avg =       19.0
+     Overall = 0.6669                                         max =         19
+
+                                                F(4,29)           =      45.61
+corr(u_i, Xb) = 0.6789                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 30 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+   ln_gdp_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+   ln_ntl_10 |    .310133   .1225761     2.53   0.017     .0594366    .5608293
+     trend83 |   .0128303   .0044802     2.86   0.008     .0036673    .0219933
+   ln_topcod |    .017423   .0125032     1.39   0.174    -.0081489    .0429948
+   ln_lowcod |   .0331913   .0349248     0.95   0.350     -.038238    .1046205
+       _cons |   16.66287   1.702128     9.79   0.000     13.18163    20.14411
+-------------+----------------------------------------------------------------
+     sigma_u |   .7251048
+     sigma_e |  .11552699
+         rho |   .9752441   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+
+. quietly areg ln_gdp_no ln_ntl_10 trend83 ln_topcod ln_lowcod if inrange(Year_
+> SH,1383,1401), absorb(prov_id)
+
+. predict double xb_cens_lin, xb
+
+. predict double d_cens_s if e(sample), d
+(420 missing values generated)
+
+. bysort prov_id: egen double d_cens_p = mean(d_cens_s)
+
+. gen double sq_cens = ((xb_cens_lin + d_cens_p) - ln_gdp_no)^2 if Year_SH == 1
+> 402
+(960 missing values generated)
+
+. quietly summarize sq_cens if Year_SH == 1402
+
+. local ho_cens = sqrt(r(mean))
+
+. xtreg ln_gdp_no ln_ntl_10 trend83 ln_topcod ln_lowcod if inrange(Year_SH,1383
+> ,1401), fe vce(cluster prov_id)
+
+Fixed-effects (within) regression               Number of obs     =        570
+Group variable: prov_id                         Number of groups  =         30
+
+R-squared:                                      Obs per group:
+     Within  = 0.6195                                         min =         19
+     Between = 0.7753                                         avg =       19.0
+     Overall = 0.6669                                         max =         19
+
+                                                F(4,29)           =      45.61
+corr(u_i, Xb) = 0.6789                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 30 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+   ln_gdp_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+   ln_ntl_10 |    .310133   .1225761     2.53   0.017     .0594366    .5608293
+     trend83 |   .0128303   .0044802     2.86   0.008     .0036673    .0219933
+   ln_topcod |    .017423   .0125032     1.39   0.174    -.0081489    .0429948
+   ln_lowcod |   .0331913   .0349248     0.95   0.350     -.038238    .1046205
+       _cons |   16.66287   1.702128     9.79   0.000     13.18163    20.14411
+-------------+----------------------------------------------------------------
+     sigma_u |   .7251048
+     sigma_e |  .11552699
+         rho |   .9752441   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+
+. post `memhold' ("30P_LessCens_NO_83_01") ("30_Provinces") ("1383-1401") (e(N)
+> ) (e(N_g)) ///
+>     (_b[ln_ntl_10]) (_se[ln_ntl_10]) (2*ttail(e(df_r), abs(_b[ln_ntl_10]/_se[
+> ln_ntl_10]))) ///
+>     (_b[trend83]) (_se[trend83]) (e(r2_o)) (e(r2_w)) (`ho_cens')
+
+. 
+. * Mid-Sample Out-of-Sample Backcast Check (Train 1395-1401 -> Predict 1390-13
+> 94)
+. quietly areg ln_gdp_no ln_ntl_10 trend83 if inrange(Year_SH, 1395, 1401), abs
+> orb(prov_id)
+
+. predict double xb_bc_lin, xb
+
+. predict double d_bc_s if e(sample), d
+(780 missing values generated)
+
+. bysort prov_id: egen double d_bc_p = mean(d_bc_s)
+
+. gen double sq_bc = ((xb_bc_lin + d_bc_p) - ln_gdp_no)^2 if inrange(Year_SH, 1
+> 390, 1394)
+(840 missing values generated)
+
+. quietly summarize sq_bc if inrange(Year_SH, 1390, 1394)
+
+. di "Mid-Sample Backcast 1390-1394 LogRMSE (30-Prov Non-Oil 10km) = " %7.4f sq
+> rt(r(mean))
+Mid-Sample Backcast 1390-1394 LogRMSE (30-Prov Non-Oil 10km) =  0.1238
+
+. 
+. * ===========================================================================
+> ===
+. * PART 2: 31-PROVINCE MODERN & UNBALANCED CALIBRATIONS (TEHRAN & ALBORZ SEPAR
+> ATE)
+. * ===========================================================================
+> ===
+. use "$cdata\Provincial_Panel_31provs_1371_1403.dta", clear
+
+. encode Province, gen(prov_id)
+
+. xtset prov_id Year_SH
+
+Panel variable: prov_id (strongly balanced)
+ Time variable: Year_SH, 1371 to 1403
+         Delta: 1 unit
+
+. 
+. gen double ln_obsu_no  = ln(G_ObsU_NonOil_1400)
+(417 missing values generated)
+
+. gen double ln_off_no   = ln(G_Off_NonOil_1400)
+(620 missing values generated)
+
+. gen double ln_off_tot  = ln(G_Off_Total_1400)
+(620 missing values generated)
+
+. gen double ln_ntl_10   = ln(NTL_mask10km)
+
+. gen double ln_viirs_10 = ln(VIIRS_mask10km)
+(620 missing values generated)
+
+. gen double trend83     = Year_SH - 1383
+
+. gen double trend91     = Year_SH - 1391
+
+. 
+. di "=== (11) 31-Prov Pure VIIRS Official Era: Non-Oil + VIIRS 10km (1391-1401
+> ) ==="
+=== (11) 31-Prov Pure VIIRS Official Era: Non-Oil + VIIRS 10km (1391-1401) ===
+
+. run_cal_spec "31P_VIIRS_NO_91_01" "31_Provinces" "1391-1401" ln_off_no ln_vii
+> rs_10 trend91 "inrange(Year_SH,1391,1401)" 1 0
+
+Fixed-effects (within) regression               Number of obs     =        341
+Group variable: prov_id                         Number of groups  =         31
+
+R-squared:                                      Obs per group:
+     Within  = 0.4909                                         min =         11
+     Between = 0.8292                                         avg =       11.0
+     Overall = 0.5879                                         max =         11
+
+                                                F(2,30)           =      56.35
+corr(u_i, Xb) = 0.7035                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 31 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+   ln_off_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+ ln_viirs_10 |   .1387222   .0683394     2.03   0.051    -.0008455    .2782898
+     trend91 |   .0181184    .003768     4.81   0.000     .0104232    .0258136
+       _cons |    19.2846   .7613873    25.33   0.000     17.72964    20.83956
+-------------+----------------------------------------------------------------
+     sigma_u |  .80965286
+     sigma_e |  .07965534
+         rho |  .99041375   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+  -> Holdout 1402 LogRMSE [31P_VIIRS_NO_91_01] =  0.1238
+
+. 
+. di "=== (12) 31-Prov Pure VIIRS Full Overlap: Non-Oil + VIIRS 10km (1391-1402
+> ) ==="
+=== (12) 31-Prov Pure VIIRS Full Overlap: Non-Oil + VIIRS 10km (1391-1402) ===
+
+. run_cal_spec "31P_VIIRS_NO_91_02" "31_Provinces" "1391-1402" ln_off_no ln_vii
+> rs_10 trend91 "inrange(Year_SH,1391,1402)" 0 0
+
+Fixed-effects (within) regression               Number of obs     =        372
+Group variable: prov_id                         Number of groups  =         31
+
+R-squared:                                      Obs per group:
+     Within  = 0.4978                                         min =         12
+     Between = 0.8286                                         avg =       12.0
+     Overall = 0.5191                                         max =         12
+
+                                                F(2,30)           =      58.96
+corr(u_i, Xb) = 0.6507                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 31 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+   ln_off_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+ ln_viirs_10 |   .1225662   .0640853     1.91   0.065    -.0083135    .2534459
+     trend91 |   .0180063   .0038048     4.73   0.000     .0102358    .0257767
+       _cons |   19.46749   .7126426    27.32   0.000     18.01208     20.9229
+-------------+----------------------------------------------------------------
+     sigma_u |   .8181821
+     sigma_e |  .08390669
+         rho |  .98959242   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+
+. 
+. di "=== (13) 31-Prov Unbalanced Combined NTL: Non-Oil + 10km NTL (1383-1401) 
+> ==="
+=== (13) 31-Prov Unbalanced Combined NTL: Non-Oil + 10km NTL (1383-1401) ===
+
+. run_cal_spec "31P_UnbalComb_NO_83_01" "31_Provinces" "1383-1401" ln_obsu_no l
+> n_ntl_10 trend83 "inrange(Year_SH,1383,1401)" 1 0
+
+Fixed-effects (within) regression               Number of obs     =        575
+Group variable: prov_id                         Number of groups  =         31
+
+R-squared:                                      Obs per group:
+     Within  = 0.6054                                         min =         12
+     Between = 0.8313                                         avg =       18.5
+     Overall = 0.6392                                         max =         19
+
+                                                F(2,30)           =      63.69
+corr(u_i, Xb) = 0.6783                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 31 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+  ln_obsu_no | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+   ln_ntl_10 |   .2602527   .1010393     2.58   0.015     .0539029    .4666024
+     trend83 |   .0177193   .0022301     7.95   0.000     .0131648    .0222738
+       _cons |   17.57304    1.18782    14.79   0.000     15.14719    19.99889
+-------------+----------------------------------------------------------------
+     sigma_u |  .74564435
+     sigma_e |  .11718354
+         rho |  .97589685   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+  -> Holdout 1402 LogRMSE [31P_UnbalComb_NO_83_01] =  0.1263
+
+. 
+. di "=== (14) 31-Prov Pure VIIRS Total GDP: Total + VIIRS 10km (1391-1401) ===
+> "
+=== (14) 31-Prov Pure VIIRS Total GDP: Total + VIIRS 10km (1391-1401) ===
+
+. xtreg ln_off_tot ln_viirs_10 trend91 if inrange(Year_SH,1391,1401), fe vce(cl
+> uster prov_id)
+
+Fixed-effects (within) regression               Number of obs     =        341
+Group variable: prov_id                         Number of groups  =         31
+
+R-squared:                                      Obs per group:
+     Within  = 0.3631                                         min =         11
+     Between = 0.7890                                         avg =       11.0
+     Overall = 0.6854                                         max =         11
+
+                                                F(2,30)           =      23.86
+corr(u_i, Xb) = 0.7615                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 31 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+  ln_off_tot | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+ ln_viirs_10 |   .2196171   .1032919     2.13   0.042     .0086668    .4305674
+     trend91 |   .0141755   .0049732     2.85   0.008     .0040189    .0243321
+       _cons |   18.57421    1.15485    16.08   0.000      16.2157    20.93273
+-------------+----------------------------------------------------------------
+     sigma_u |  .81124326
+     sigma_e |  .10185414
+         rho |  .98448104   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+
+. quietly areg ln_off_tot ln_viirs_10 trend91 if inrange(Year_SH,1391,1401), ab
+> sorb(prov_id)
+
+. predict double xb_t31_lin, xb
+(620 missing values generated)
+
+. predict double d_t31_s if e(sample), d
+(682 missing values generated)
+
+. bysort prov_id: egen double d_t31_p = mean(d_t31_s)
+
+. gen double sq_t31 = ((xb_t31_lin + d_t31_p) - ln_off_tot)^2 if Year_SH == 140
+> 2
+(992 missing values generated)
+
+. quietly summarize sq_t31 if Year_SH == 1402
+
+. local ho_t31 = sqrt(r(mean))
+
+. xtreg ln_off_tot ln_viirs_10 trend91 if inrange(Year_SH,1391,1401), fe vce(cl
+> uster prov_id)
+
+Fixed-effects (within) regression               Number of obs     =        341
+Group variable: prov_id                         Number of groups  =         31
+
+R-squared:                                      Obs per group:
+     Within  = 0.3631                                         min =         11
+     Between = 0.7890                                         avg =       11.0
+     Overall = 0.6854                                         max =         11
+
+                                                F(2,30)           =      23.86
+corr(u_i, Xb) = 0.7615                          Prob > F          =     0.0000
+
+                               (Std. err. adjusted for 31 clusters in prov_id)
+------------------------------------------------------------------------------
+             |               Robust
+  ln_off_tot | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+ ln_viirs_10 |   .2196171   .1032919     2.13   0.042     .0086668    .4305674
+     trend91 |   .0141755   .0049732     2.85   0.008     .0040189    .0243321
+       _cons |   18.57421    1.15485    16.08   0.000      16.2157    20.93273
+-------------+----------------------------------------------------------------
+     sigma_u |  .81124326
+     sigma_e |  .10185414
+         rho |  .98448104   (fraction of variance due to u_i)
+------------------------------------------------------------------------------
+
+. post `memhold' ("31P_VIIRS_Tot_91_01") ("31_Provinces") ("1391-1401") (e(N)) 
+> (e(N_g)) ///
+>     (_b[ln_viirs_10]) (_se[ln_viirs_10]) (2*ttail(e(df_r), abs(_b[ln_viirs_10
+> ]/_se[ln_viirs_10]))) ///
+>     (_b[trend91]) (_se[trend91]) (e(r2_o)) (e(r2_w)) (`ho_t31')
+
+. 
+. postclose `memhold'
+
+. 
+. * Export Stata calibration summary to CSV and LaTeX
+. use "`cal_res'", clear
+
+. list, clean noobs
+
+                      Spec      Geography      Window   N_obs   N_prov        b
+> eta     se_beta      p_beta       gamma    se_gamma          r2   r2_within  
+>  ho1402_~e  
+      30P_TotalFE_NO_83_01   30_Provinces   1383-1401     570       30   .26624
+> 371    .1027476   .01481635   .01723967   .00225203   .64628388   .60095183  
+>  .12858696  
+      30P_TotalFE_NO_83_02   30_Provinces   1383-1402     600       30   .23920
+> 571   .08145194   .00643487   .01720345   .00212539   .60270785   .61430554  
+>          .  
+      30P_LessEq1_NO_83_01   30_Provinces   1383-1401     570       30   .15959
+> 732   .11040225   .15901082   .00913954   .00247206   .16181823   .34466245  
+>  .11481609  
+        30P_VIIRS_NO_91_01   30_Provinces   1391-1401     330       30   .13336
+> 677   .06821674   .06027704   .01801939   .00379385   .60923589   .48384801  
+>  .12517335  
+        30P_VIIRS_NO_91_02   30_Provinces   1391-1402     360       30   .11541
+> 614   .06387236   .08115156   .01797748   .00382687   .53070189   .48909962  
+>          .  
+      30P_Dyn10km_NO_83_01   30_Provinces   1383-1401     570       30   .30317
+> 569   .12325869   .02010817   .01575558   .00254771   .68488991   .60927742  
+>  .13119479  
+       30P_Unmask_NO_83_01   30_Provinces   1383-1401     570       30   .16884
+> 812   .06230651    .0111804    .0205081   .00266711   .42628675   .58813631  
+>  .12885315  
+      30P_NoFlare_NO_83_01   30_Provinces   1383-1401     494       26   .15442
+> 445   .07080531   .03880291   .01814863   .00217798   .45960167   .68270456  
+>          .  
+     30P_TotalFE_Tot_83_01   30_Provinces   1383-1401     570       30   .41506
+> 102   .09105207   .00008637   .00752531    .0038467   .63095143   .43207899  
+>  .10471428  
+     30P_LessCens_NO_83_01   30_Provinces   1383-1401     570       30   .31013
+> 295   .12257612   .01708987    .0128303   .00448018   .66691245   .61954171  
+>  .12645109  
+        31P_VIIRS_NO_91_01   31_Provinces   1391-1401     341       31   .13872
+> 215   .06833938   .05131656   .01811837   .00376797   .58785118   .49086806  
+>  .12384734  
+        31P_VIIRS_NO_91_02   31_Provinces   1391-1402     372       31   .12256
+> 623   .06408534   .06539554   .01800629   .00380481   .51909865   .49780599  
+>          .  
+    31P_UnbalComb_NO_83_01   31_Provinces   1383-1401     575       31   .26025
+> 266   .10103928   .01517167   .01771931   .00223011   .63923899   .60541796  
+>  .12625584  
+       31P_VIIRS_Tot_91_01   31_Provinces   1391-1401     341       31    .2196
+> 171   .10329195   .04183097   .01417552   .00497319    .6853946   .36312262  
+>  .07732755  
+
+. export delimited using "$cdata\Stata_Calibration_Results.csv", replace
+file c:\Users\ars\Desktop\Econ\Thesis\Carbon\Data\Stata_Calibration_Results.csv
+>  saved
+
+. 
+. file open texf using "$ctab\Stata_Table1_Provincial_Calibration.tex", write r
+> eplace
+
+. file write texf "\begin{table}[htbp]\centering" _n
+
+. file write texf "\caption{Stata 17 Provincial NTL--GDP Calibration Regression
+> s and 1402 SH Holdout Forecast Accuracy}" _n
+
+. file write texf "\label{tab:stata_cal}" _n
+
+. file write texf "\resizebox{\textwidth}{!}{%" _n
+
+. file write texf "\begin{tabular}{lllccccccc}" _n
+
+. file write texf "\toprule" _n
+
+. file write texf "Specification & Geography & Window & \$N\$ & \$\hat{\beta}_{
+> \ln\text{NTL}}\$ & (Cluster SE) & \$p\$-val & \$\hat{\gamma}_t\$ & Within \$R
+> ^2\$ & 1402 HO RMSE \\" _n
+
+. file write texf "\midrule" _n
+
+. local nrows = _N
+
+. forvalues i = 1/`nrows' {
+  2.     local sp = Spec[`i']
+  3.     local sp_clean : subinstr local sp "_" "\_", all
+  4.     local ge = Geography[`i']
+  5.     local ge_clean : subinstr local ge "_" "\_", all
+  6.     local wn = Window[`i']
+  7.     local nn = N_obs[`i']
+  8.     local bb : display %6.3f beta[`i']
+  9.     local sb : display %6.3f se_beta[`i']
+ 10.     local pb : display %5.3f p_beta[`i']
+ 11.     local gg : display %7.4f gamma[`i']
+ 12.     local rw : display %5.3f r2_within[`i']
+ 13.     if missing(ho1402_rmse[`i']) {
+ 14.         local ho "--"
+ 15.     }
+ 16.     else {
+ 17.         local ho : display %6.4f ho1402_rmse[`i']
+ 18.     }
+ 19.     file write texf "`sp_clean' & `ge_clean' & `wn' & `nn' & `bb' & (`sb')
+>  & `pb' & `gg' & `rw' & `ho' \\" _n
+ 20. }
+
+. file write texf "\bottomrule" _n
+
+. file write texf "\end{tabular}%" _n
+
+. file write texf "}" _n
+
+. file write texf "\end{table}" _n
+
+. file close texf
+
+. 
+. log close
+      name:  <unnamed>
+       log:  c:\Users\ars\Desktop\Econ\Thesis\Carbon\Tables\Stata_Log_01_Provin
+> cial_Calibration.log
+  log type:  text
+ closed on:  18 Dec 2026, 18:43:02
+-------------------------------------------------------------------------------

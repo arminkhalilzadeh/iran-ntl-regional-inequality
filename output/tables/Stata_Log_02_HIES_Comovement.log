@@ -1,0 +1,1584 @@
+-------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  c:\Users\ars\Desktop\Econ\Thesis\Carbon\Tables\Stata_Log_02_HIES_C
+> omovement.log
+  log type:  text
+ opened on:  18 Dec 2026, 18:43:04
+
+. 
+. use "$cdata\Selected_Trends_vs_HIES_Master_1371_1403.dta", clear
+
+. tsset Year_SH
+
+Time variable: Year_SH, 1371 to 1403
+        Delta: 1 unit
+
+. gen double t_trend = Year_SH - 1371
+
+. 
+. tempname mem2
+
+. tempfile comov_res
+
+. postfile `mem2' str42 Series_Label str28 Var_Name str12 Window int N_yrs ///
+>     double(r_pearson b_lvl se_lvl_hac p_lvl b_det se_det_hac p_det r_det b_fd
+>  se_fd_hac p_fd r_fd) ///
+>     using "`comov_res'", replace
+(file C:\Users\ars\AppData\Local\Temp\ST_6bc_000001.tmp not found)
+
+. 
+. global mem2_global `mem2'
+
+. 
+. capture program drop run_comov_pair
+
+. program define run_comov_pair
+  1.     args lbl xvar y0 y1
+  2.     preserve
+  3.     keep if inrange(Year_SH, `y0', `y1') & !missing(HIES_Gini) & !missing(
+> `xvar')
+  4.     tsset Year_SH
+  5.     local N = _N
+  6. 
+.     * Pearson correlation in levels
+.     quietly correlate HIES_Gini `xvar'
+  7.     local r_lvl = r(rho)
+  8. 
+.     * (1) Levels with Newey-West HAC (lag 2 for T>=15, lag 1 for shorter VIIR
+> S series)
+.     local nwlag = cond(`N' >= 15, 2, 1)
+  9.     di as txt _n "--- [`lbl'] (`y0'-`y1', N=`N') ---"
+ 10.     newey HIES_Gini `xvar', lag(`nwlag')
+ 11.     local bl = _b[`xvar']
+ 12.     local sel = _se[`xvar']
+ 13.     local pl = 2 * ttail(e(df_r), abs(`bl'/`sel'))
+ 14. 
+.     * (2) Linearly Detrended (controlling for time trend) with Newey-West HAC
+.     newey HIES_Gini `xvar' t_trend, lag(`nwlag')
+ 15.     local bd = _b[`xvar']
+ 16.     local sed = _se[`xvar']
+ 17.     local pd = 2 * ttail(e(df_r), abs(`bd'/`sed'))
+ 18. 
+.     * Partial correlation after linear detrending
+.     quietly reg HIES_Gini t_trend
+ 19.     tempvar ry rx
+ 20.     quietly predict double `ry', resid
+ 21.     quietly reg `xvar' t_trend
+ 22.     quietly predict double `rx', resid
+ 23.     quietly correlate `ry' `rx'
+ 24.     local r_det = r(rho)
+ 25. 
+.     * (3) First Differences (D.HIES_Gini on D.xvar) with Newey-West HAC (lag 
+> 1)
+.     newey D.HIES_Gini D.`xvar', lag(1)
+ 26.     local bf = _b[D.`xvar']
+ 27.     local sef = _se[D.`xvar']
+ 28.     local pf = 2 * ttail(e(df_r), abs(`bf'/`sef'))
+ 29.     tempvar dy dx
+ 30.     quietly gen double `dy' = D.HIES_Gini
+ 31.     quietly gen double `dx' = D.`xvar'
+ 32.     quietly correlate `dy' `dx'
+ 33.     local r_fd = r(rho)
+ 34. 
+.     restore
+ 35. 
+.     post $mem2_global ("`lbl'") ("`xvar'") ("`y0'-`y1'") (`N') ///
+>         (`r_lvl') (`bl') (`sel') (`pl') (`bd') (`sed') (`pd') (`r_det') (`bf'
+> ) (`sef') (`pf') (`r_fd')
+ 36. end
+
+. 
+. * ===========================================================================
+> ===
+. * BLOCK A: PROVINCIAL SPATIAL INEQUALITY vs. HIES GINI (MULTI-HORIZON WINDOWS
+> )
+. * ===========================================================================
+> ===
+. * 1. Observed/Spliced Real Non-Oil GDP Gini (Zero NTL modeling, 1383-1402)
+. run_comov_pair "Prov30 Observed Non-Oil GDP (83-02)"       Gini_Prov30_ObsSpl
+> iced_NO 1383 1402
+(13 observations deleted)
+
+Time variable: Year_SH, 1383 to 1402
+        Delta: 1 unit
+
+--- [Prov30 Observed Non-Oil GDP (83-02)] (1383-1402, N=20) ---
+
+Regression with Newey–West standard errors      Number of obs     =         20
+Maximum lag = 2                                 F(  1,        18) =       7.20
+                                                Prob > F          =     0.0152
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~d_NO |   1.317417   .4909715     2.68   0.015     .2859245     2.34891
+       _cons |   .0972307   .1148997     0.85   0.409    -.1441645     .338626
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         20
+Maximum lag = 2                                 F(  2,        17) =       3.60
+                                                Prob > F          =     0.0496
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~d_NO |   .8451937   .9235657     0.92   0.373     -1.10336    2.793747
+     t_trend |  -.0009984   .0013806    -0.72   0.479    -.0039111    .0019143
+       _cons |   .2270918   .2422417     0.94   0.362    -.2839935    .7381772
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         19
+Maximum lag = 1                                 F(  1,        17) =       0.01
+                                                Prob > F          =     0.9116
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~d_NO |
+         D1. |  -.0716841   .6359297    -0.11   0.912    -1.413379     1.27001
+             |
+       _cons |  -.0014603    .003013    -0.48   0.634    -.0078173    .0048967
+------------------------------------------------------------------------------
+
+. 
+. * 2. Henderson Optimal Composite (Dataset B, w=0.820) across sub-windows
+. run_comov_pair "Prov30 Henderson Composite (Full 71-03)"   Gini_Prov30_HendOp
+> tW_NO   1371 1403
+(0 observations deleted)
+
+Time variable: Year_SH, 1371 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Henderson Composite (Full 71-03)] (1371-1403, N=33) ---
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  1,        31) =      13.69
+                                                Prob > F          =     0.0008
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~W_NO |   .5979918   .1616122     3.70   0.001     .2683815    .9276022
+       _cons |   .2649016   .0411817     6.43   0.000     .1809111    .3488922
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  2,        30) =      19.13
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~W_NO |  -.1685851   .4218527    -0.40   0.692    -1.030123    .6929531
+     t_trend |   -.001899   .0008468    -2.24   0.032    -.0036284   -.0001695
+       _cons |   .4799595   .1177072     4.08   0.000     .2395692    .7203497
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         32
+Maximum lag = 1                                 F(  1,        30) =       0.07
+                                                Prob > F          =     0.7927
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~W_NO |
+         D1. |  -.1227319   .4628808    -0.27   0.793    -1.068061    .8225969
+             |
+       _cons |  -.0014675   .0021099    -0.70   0.492    -.0057764    .0028415
+------------------------------------------------------------------------------
+
+. run_comov_pair "Prov30 Henderson Composite (Census 75-03)" Gini_Prov30_HendOp
+> tW_NO   1375 1403
+(4 observations deleted)
+
+Time variable: Year_SH, 1375 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Henderson Composite (Census 75-03)] (1375-1403, N=29) ---
+
+Regression with Newey–West standard errors      Number of obs     =         29
+Maximum lag = 2                                 F(  1,        27) =      18.92
+                                                Prob > F          =     0.0002
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~W_NO |   .9470584   .2177325     4.35   0.000     .5003082    1.393809
+       _cons |   .1844161   .0534629     3.45   0.002     .0747194    .2941128
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         29
+Maximum lag = 2                                 F(  2,        26) =      16.97
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~W_NO |   .1993296   .7495818     0.27   0.792    -1.341458    1.740117
+     t_trend |  -.0014735   .0012273    -1.20   0.241    -.0039963    .0010493
+       _cons |   .3865743   .2011987     1.92   0.066    -.0269955    .8001441
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         28
+Maximum lag = 1                                 F(  1,        26) =       0.10
+                                                Prob > F          =     0.7575
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~W_NO |
+         D1. |  -.1773952   .5684952    -0.31   0.757    -1.345954    .9911635
+             |
+       _cons |  -.0018837   .0022823    -0.83   0.417    -.0065751    .0028078
+------------------------------------------------------------------------------
+
+. run_comov_pair "Prov30 Henderson Composite (ObsEra 83-03)" Gini_Prov30_HendOp
+> tW_NO   1383 1403
+(12 observations deleted)
+
+Time variable: Year_SH, 1383 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Henderson Composite (ObsEra 83-03)] (1383-1403, N=21) ---
+
+Regression with Newey–West standard errors      Number of obs     =         21
+Maximum lag = 2                                 F(  1,        19) =       8.65
+                                                Prob > F          =     0.0084
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~W_NO |   1.355621   .4609102     2.94   0.008     .3909247    2.320317
+       _cons |   .0912359   .1049733     0.87   0.396    -.1284758    .3109475
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         21
+Maximum lag = 2                                 F(  2,        18) =       4.21
+                                                Prob > F          =     0.0316
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~W_NO |   .6317688   1.139151     0.55   0.586    -1.761498    3.025035
+     t_trend |  -.0010653   .0015995    -0.67   0.514    -.0044258    .0022952
+       _cons |   .2790226   .2966642     0.94   0.359    -.3442458     .902291
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         20
+Maximum lag = 1                                 F(  1,        18) =       0.10
+                                                Prob > F          =     0.7551
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Pr~W_NO |
+         D1. |  -.2312087   .7299476    -0.32   0.755    -1.764772    1.302354
+             |
+       _cons |  -.0020723    .002862    -0.72   0.478    -.0080851    .0039404
+------------------------------------------------------------------------------
+
+. 
+. * 3. Chain-Linked Observed + Lessmann Growth Extension across sub-windows
+. run_comov_pair "Prov30 Lessmann Chain-Ext (Full 71-03)"    Gini_Prov30_LessCh
+> ain_NO  1371 1403
+(0 observations deleted)
+
+Time variable: Year_SH, 1371 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Lessmann Chain-Ext (Full 71-03)] (1371-1403, N=33) ---
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  1,        31) =      13.77
+                                                Prob > F          =     0.0008
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gi~sChain_NO |   .6274041   .1690783     3.71   0.001     .2825666    .9722415
+       _cons |   .2571604   .0430858     5.97   0.000     .1692864    .3450344
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  2,        30) =      19.29
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gi~sChain_NO |  -.0437815    .466743    -0.09   0.926    -.9969979    .9094349
+     t_trend |  -.0016398   .0008893    -1.84   0.075    -.0034559    .0001763
+       _cons |   .4457919   .1298529     3.43   0.002     .1805969     .710987
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         32
+Maximum lag = 1                                 F(  1,        30) =       0.00
+                                                Prob > F          =     0.9656
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gi~sChain_NO |
+         D1. |  -.0210747   .4851018    -0.04   0.966    -1.011785    .9696353
+             |
+       _cons |   -.001222   .0020826    -0.59   0.562    -.0054753    .0030313
+------------------------------------------------------------------------------
+
+. run_comov_pair "Prov30 Lessmann Chain-Ext (RegAcc 79-03)"  Gini_Prov30_LessCh
+> ain_NO  1379 1403
+(8 observations deleted)
+
+Time variable: Year_SH, 1379 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Lessmann Chain-Ext (RegAcc 79-03)] (1379-1403, N=25) ---
+
+Regression with Newey–West standard errors      Number of obs     =         25
+Maximum lag = 2                                 F(  1,        23) =      20.38
+                                                Prob > F          =     0.0002
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gi~sChain_NO |   1.343475   .2976165     4.51   0.000     .7278081    1.959141
+       _cons |   .0923609   .0719621     1.28   0.212     -.056504    .2412258
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         25
+Maximum lag = 2                                 F(  2,        22) =      12.41
+                                                Prob > F          =     0.0002
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gi~sChain_NO |   .7802939   .8946847     0.87   0.393    -1.075169    2.635756
+     t_trend |  -.0010048   .0012494    -0.80   0.430    -.0035959    .0015862
+       _cons |   .2430128   .2355641     1.03   0.313    -.2455172    .7315428
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         24
+Maximum lag = 1                                 F(  1,        22) =       0.02
+                                                Prob > F          =     0.8993
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gi~sChain_NO |
+         D1. |  -.0747055   .5835658    -0.13   0.899    -1.284947    1.135536
+             |
+       _cons |  -.0020118    .002439    -0.82   0.418      -.00707    .0030464
+------------------------------------------------------------------------------
+
+. 
+. * 4. Pure Lessmann Reconstructed Series (Dataset A Total-FE vs Exact Eq.1 CRS
+> )
+. run_comov_pair "Prov30 Lessmann Pure Dataset A (71-03)"    Gini_Prov30_LessPu
+> re_NO   1371 1403
+(0 observations deleted)
+
+Time variable: Year_SH, 1371 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Lessmann Pure Dataset A (71-03)] (1371-1403, N=33) ---
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  1,        31) =      17.40
+                                                Prob > F          =     0.0002
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |   .5493556   .1316842     4.17   0.000     .2807839    .8179272
+       _cons |   .2774958   .0337229     8.23   0.000     .2087175    .3462742
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  2,        30) =      16.03
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |  -.4392215   .2740525    -1.60   0.119    -.9989114    .1204684
+     t_trend |  -.0025159   .0007192    -3.50   0.001    -.0039848    -.001047
+       _cons |   .5543265   .0778603     7.12   0.000     .3953145    .7133386
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         32
+Maximum lag = 1                                 F(  1,        30) =       0.64
+                                                Prob > F          =     0.4284
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |
+         D1. |  -.3819934     .47582    -0.80   0.428    -1.353747    .5897607
+             |
+       _cons |  -.0020952   .0027603    -0.76   0.454    -.0077325    .0035422
+------------------------------------------------------------------------------
+
+. run_comov_pair "Prov30 Lessmann Pure Dataset A (75-03)"    Gini_Prov30_LessPu
+> re_NO   1375 1403
+(4 observations deleted)
+
+Time variable: Year_SH, 1375 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Lessmann Pure Dataset A (75-03)] (1375-1403, N=29) ---
+
+Regression with Newey–West standard errors      Number of obs     =         29
+Maximum lag = 2                                 F(  1,        27) =      26.32
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |   .8327294   .1623202     5.13   0.000     .4996758    1.165783
+       _cons |   .2127846   .0398076     5.35   0.000     .1311062     .294463
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         29
+Maximum lag = 2                                 F(  2,        26) =      16.15
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |  -.3543515   .4316846    -0.82   0.419    -1.241692    .5329889
+     t_trend |  -.0024117   .0009092    -2.65   0.013    -.0042806   -.0005427
+       _cons |   .5328739   .1178319     4.52   0.000     .2906668    .7750809
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         28
+Maximum lag = 1                                 F(  1,        26) =       1.10
+                                                Prob > F          =     0.3043
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |
+         D1. |  -.6136193   .5855578    -1.05   0.304    -1.817251    .5900119
+             |
+       _cons |  -.0027911   .0030456    -0.92   0.368    -.0090513    .0034691
+------------------------------------------------------------------------------
+
+. run_comov_pair "Prov30 Lessmann Exact Eq.1 CRS (71-03)"    Gini_Prov30_LessEq
+> 1_NO    1371 1403
+(0 observations deleted)
+
+Time variable: Year_SH, 1371 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Lessmann Exact Eq.1 CRS (71-03)] (1371-1403, N=33) ---
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  1,        31) =       0.26
+                                                Prob > F          =     0.6136
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini~sEq1_NO |  -.8296394   1.626471    -0.51   0.614    -4.146849     2.48757
+       _cons |   .5967883   .3670768     1.63   0.114    -.1518698    1.345446
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  2,        30) =      17.22
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini~sEq1_NO |  -2.071404   .6143606    -3.37   0.002    -3.326096   -.8167128
+     t_trend |   -.001694   .0002886    -5.87   0.000    -.0022835   -.0011045
+       _cons |   .9050209   .1410865     6.41   0.000      .616884    1.193158
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         32
+Maximum lag = 1                                 F(  1,        30) =       0.59
+                                                Prob > F          =     0.4494
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini~sEq1_NO |
+         D1. |  -.6689081   .8728059    -0.77   0.449    -2.451415    1.113599
+             |
+       _cons |  -.0012925   .0019331    -0.67   0.509    -.0052404    .0026554
+------------------------------------------------------------------------------
+
+. run_comov_pair "Prov30 Henderson + Exact Eq.1 (71-03)"     Gini_Prov30_HendEq
+> 1_NO    1371 1403
+(0 observations deleted)
+
+Time variable: Year_SH, 1371 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Henderson + Exact Eq.1 (71-03)] (1371-1403, N=33) ---
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  1,        31) =       3.59
+                                                Prob > F          =     0.0675
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini~dEq1_NO |   1.250522   .6599631     1.89   0.067    -.0954812    2.596526
+       _cons |   .1240955     .15345     0.81   0.425    -.1888679    .4370589
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  2,        30) =      22.31
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini~dEq1_NO |   .1884465   .5009259     0.38   0.709    -.8345807    1.211474
+     t_trend |  -.0015203   .0002326    -6.53   0.000    -.0019954   -.0010451
+       _cons |   .3903587   .1160718     3.36   0.002     .1533084     .627409
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         32
+Maximum lag = 1                                 F(  1,        30) =       0.12
+                                                Prob > F          =     0.7335
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini~dEq1_NO |
+         D1. |  -.1895684   .5516096    -0.34   0.733    -1.316105    .9369687
+             |
+       _cons |  -.0012049   .0018492    -0.65   0.520    -.0049815    .0025717
+------------------------------------------------------------------------------
+
+. 
+. * 5. 31-Province Exploratory Full Series & Pure Combined NTL
+. run_comov_pair "Prov31 Lessmann Pure 31-Prov (71-03)"      Gini_Prov31_LessPu
+> re_NO   1371 1403
+(0 observations deleted)
+
+Time variable: Year_SH, 1371 to 1403
+        Delta: 1 unit
+
+--- [Prov31 Lessmann Pure 31-Prov (71-03)] (1371-1403, N=33) ---
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  1,        31) =      14.84
+                                                Prob > F          =     0.0006
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |   .5958247   .1546826     3.85   0.001     .2803474     .911302
+       _cons |    .266896     .03944     6.77   0.000     .1864575    .3473345
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  2,        30) =      16.17
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |  -.5218176   .2373528    -2.20   0.036    -1.006557   -.0370784
+     t_trend |  -.0024881    .000579    -4.30   0.000    -.0036706   -.0013057
+       _cons |   .5731932   .0658972     8.70   0.000     .4386132    .7077732
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         32
+Maximum lag = 1                                 F(  1,        30) =       0.62
+                                                Prob > F          =     0.4384
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |
+         D1. |  -.4053425   .5160787    -0.79   0.438    -1.459316    .6486308
+             |
+       _cons |  -.0020326   .0026996    -0.75   0.457    -.0075459    .0034808
+------------------------------------------------------------------------------
+
+. run_comov_pair "Prov30 Pure Combined NTL 10km (71-03)"     Gini_Prov30_PureNT
+> L_10km  1371 1403
+(0 observations deleted)
+
+Time variable: Year_SH, 1371 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Pure Combined NTL 10km (71-03)] (1371-1403, N=33) ---
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  1,        31) =      26.16
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_~L_10km |  -.5932696   .1159949    -5.11   0.000    -.8298426   -.3566965
+       _cons |   .5395381   .0272147    19.83   0.000     .4840334    .5950428
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  2,        30) =      18.57
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_~L_10km |   .1918031   .3964315     0.48   0.632    -.6178181    1.001424
+     t_trend |  -.0018895   .0008464    -2.23   0.033    -.0036181    -.000161
+       _cons |   .3969798   .0768919     5.16   0.000     .2399456     .554014
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         32
+Maximum lag = 1                                 F(  1,        30) =       0.43
+                                                Prob > F          =     0.5183
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_~L_10km |
+         D1. |   .1158311   .1771997     0.65   0.518    -.2460589    .4777211
+             |
+       _cons |  -.0012532   .0018586    -0.67   0.505     -.005049    .0025427
+------------------------------------------------------------------------------
+
+. 
+. * ===========================================================================
+> ===
+. * BLOCK B: MODERN VIIRS ERA (1392-1403 / 2013-2024 CLEAN & 1391-1403 FULL)
+. *          URBAN SATELLITE-DEFINED CITIES & 31-PROVINCE SERIES vs. HIES GINI
+. * ===========================================================================
+> ===
+. run_comov_pair "Urban Fixed-2018 T5 (10km Static, 92-03)"  Gini_Urb_FixT5_10k
+> m       1392 1403
+(21 observations deleted)
+
+Time variable: Year_SH, 1392 to 1403
+        Delta: 1 unit
+
+--- [Urban Fixed-2018 T5 (10km Static, 92-03)] (1392-1403, N=12) ---
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =       4.88
+                                                Prob > F          =     0.0516
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~xT5_10km |   .4628709   .2094591     2.21   0.052     -.003833    .9295747
+       _cons |   .1906542   .0910137     2.09   0.063    -.0121369    .3934453
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       2.21
+                                                Prob > F          =     0.1660
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~xT5_10km |   .4451683   .2229827     2.00   0.077    -.0592537    .9495903
+     t_trend |   .0001089   .0004475     0.24   0.813    -.0009033    .0011212
+       _cons |   .1954315   .0947276     2.06   0.069    -.0188571    .4097202
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         11
+Maximum lag = 1                                 F(  1,         9) =       1.25
+                                                Prob > F          =     0.2920
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~xT5_10km |
+         D1. |    .261176     .23335     1.12   0.292    -.2666983    .7890503
+             |
+       _cons |   .0013373   .0025425     0.53   0.612    -.0044141    .0070887
+------------------------------------------------------------------------------
+
+. run_comov_pair "Urban Fixed-2018 T5 (10km Static, 91-03)"  Gini_Urb_FixT5_10k
+> m       1391 1403
+(20 observations deleted)
+
+Time variable: Year_SH, 1391 to 1403
+        Delta: 1 unit
+
+--- [Urban Fixed-2018 T5 (10km Static, 91-03)] (1391-1403, N=13) ---
+
+Regression with Newey–West standard errors      Number of obs     =         13
+Maximum lag = 1                                 F(  1,        11) =      11.46
+                                                Prob > F          =     0.0061
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~xT5_10km |   .5292036   .1563479     3.38   0.006     .1850843    .8733229
+       _cons |    .161506   .0668628     2.42   0.034      .014342    .3086699
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         13
+Maximum lag = 1                                 F(  2,        10) =       5.68
+                                                Prob > F          =     0.0225
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~xT5_10km |   .5047248   .1828564     2.76   0.020     .0972954    .9121541
+     t_trend |   .0001469   .0003543     0.41   0.687    -.0006425    .0009363
+       _cons |   .1682133   .0738413     2.28   0.046     .0036847    .3327418
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =       1.24
+                                                Prob > F          =     0.2908
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~xT5_10km |
+         D1. |   .2604095   .2334782     1.12   0.291    -.2598123    .7806312
+             |
+       _cons |    .001089   .0023177     0.47   0.649     -.004075    .0062531
+------------------------------------------------------------------------------
+
+. run_comov_pair "Urban Fixed-2018 T5 (10km Dynamic, 92-03)" Gini_Urb_FixT5_10k
+> mDyn    1392 1403
+(21 observations deleted)
+
+Time variable: Year_SH, 1392 to 1403
+        Delta: 1 unit
+
+--- [Urban Fixed-2018 T5 (10km Dynamic, 92-03)] (1392-1403, N=12) ---
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =       6.18
+                                                Prob > F          =     0.0322
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Urb_F~n |   .4929992   .1982764     2.49   0.032     .0512118    .9347866
+       _cons |   .1770862   .0860516     2.06   0.067    -.0146487    .3688211
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       2.84
+                                                Prob > F          =     0.1106
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Urb_F~n |   .4872684   .2081211     2.34   0.044     .0164658    .9580711
+     t_trend |   .0000357   .0004255     0.08   0.935    -.0009269    .0009984
+       _cons |    .178626   .0887746     2.01   0.075     -.022196     .379448
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         11
+Maximum lag = 1                                 F(  1,         9) =       1.46
+                                                Prob > F          =     0.2573
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Urb_F~n |
+         D1. |   .2784025   .2302135     1.21   0.257    -.2423767    .7991817
+             |
+       _cons |   .0013054   .0025128     0.52   0.616     -.004379    .0069898
+------------------------------------------------------------------------------
+
+. run_comov_pair "Urban Fixed-2018 T3 (10km Static, 92-03)"  Gini_Urb_FixT3_10k
+> m       1392 1403
+(21 observations deleted)
+
+Time variable: Year_SH, 1392 to 1403
+        Delta: 1 unit
+
+--- [Urban Fixed-2018 T3 (10km Static, 92-03)] (1392-1403, N=12) ---
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =       6.04
+                                                Prob > F          =     0.0339
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~xT3_10km |   .5297729   .2156462     2.46   0.034     .0492832    1.010263
+       _cons |     .16602   .0914315     1.82   0.099    -.0377022    .3697421
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       2.75
+                                                Prob > F          =     0.1172
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~xT3_10km |   .4958008    .219504     2.26   0.050    -.0007518    .9923533
+     t_trend |   .0002146   .0004496     0.48   0.645    -.0008025    .0012318
+       _cons |   .1747623   .0924518     1.89   0.091    -.0343781    .3839027
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         11
+Maximum lag = 1                                 F(  1,         9) =       1.10
+                                                Prob > F          =     0.3214
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~xT3_10km |
+         D1. |   .2651755   .2527382     1.05   0.321    -.3065581     .836909
+             |
+       _cons |   .0014432   .0025084     0.58   0.579    -.0042313    .0071177
+------------------------------------------------------------------------------
+
+. run_comov_pair "Urban Dynamic T5 (10km Static, 92-03)"     Gini_Urb_DynT5_10k
+> m       1392 1403
+(21 observations deleted)
+
+Time variable: Year_SH, 1392 to 1403
+        Delta: 1 unit
+
+--- [Urban Dynamic T5 (10km Static, 92-03)] (1392-1403, N=12) ---
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =       3.13
+                                                Prob > F          =     0.1074
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~nT5_10km |   .4135144   .2338007     1.77   0.107    -.1074262    .9344549
+       _cons |   .2121386   .1018092     2.08   0.064    -.0147063    .4389836
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       1.93
+                                                Prob > F          =     0.2000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~nT5_10km |   .3245384   .2275838     1.43   0.188     -.190292    .8393687
+     t_trend |   .0006869   .0004913     1.40   0.196    -.0004245    .0017982
+       _cons |   .2324308   .0998152     2.33   0.045     .0066332    .4582284
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         11
+Maximum lag = 1                                 F(  1,         9) =       0.20
+                                                Prob > F          =     0.6617
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gin~nT5_10km |
+         D1. |   .0971309   .2146804     0.45   0.662    -.3885098    .5827717
+             |
+       _cons |   .0018142    .002637     0.69   0.509     -.004151    .0077795
+------------------------------------------------------------------------------
+
+. run_comov_pair "Urban Unmasked T5 [Placebo/Flares] (92-03)"Gini_Urb_FixT5_Unm
+> ask     1392 1403
+(21 observations deleted)
+
+Time variable: Year_SH, 1392 to 1403
+        Delta: 1 unit
+
+--- [Urban Unmasked T5 [Placebo/Flares] (92-03)] (1392-1403, N=12) ---
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =       1.01
+                                                Prob > F          =     0.3375
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Urb_F~k |   .1343464   .1333723     1.01   0.338    -.1628256    .4315183
+       _cons |   .3023529   .0908508     3.33   0.008     .0999248     .504781
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       1.13
+                                                Prob > F          =     0.3653
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Urb_F~k |   .0630514    .128024     0.49   0.634    -.2265589    .3526617
+     t_trend |    .001265   .0011462     1.10   0.298    -.0013279    .0038578
+       _cons |   .3158946   .0784009     4.03   0.003     .1385394    .4932499
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         11
+Maximum lag = 1                                 F(  1,         9) =       0.22
+                                                Prob > F          =     0.6520
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Urb_F~k |
+         D1. |   .0421601   .0903991     0.47   0.652    -.1623368     .246657
+             |
+       _cons |   .0017249   .0026457     0.65   0.531      -.00426    .0077098
+------------------------------------------------------------------------------
+
+. run_comov_pair "Prov31 VIIRS+GDP Chain Forecast (92-03)"   Gini_Prov31_VIIRSC
+> hain_NO 1392 1403
+(21 observations deleted)
+
+Time variable: Year_SH, 1392 to 1403
+        Delta: 1 unit
+
+--- [Prov31 VIIRS+GDP Chain Forecast (92-03)] (1392-1403, N=12) ---
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =       0.21
+                                                Prob > F          =     0.6589
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gi~SChain_NO |    .178352   .3920764     0.45   0.659    -.6952487    1.051953
+       _cons |   .3490691   .0898265     3.89   0.003     .1489232     .549215
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       2.25
+                                                Prob > F          =     0.1612
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gi~SChain_NO |   .9294073   .5660947     1.64   0.135    -.3511879    2.210002
+     t_trend |   .0025775   .0012197     2.11   0.064    -.0001818    .0053367
+       _cons |   .1040304   .1604036     0.65   0.533    -.2588277    .4668885
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         11
+Maximum lag = 1                                 F(  1,         9) =       0.83
+                                                Prob > F          =     0.3865
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gi~SChain_NO |
+         D1. |  -.2508832   .2756396    -0.91   0.386    -.8744233    .3726569
+             |
+       _cons |   .0016813   .0030895     0.54   0.600    -.0053077    .0086703
+------------------------------------------------------------------------------
+
+. run_comov_pair "Prov31 Official Non-Oil GDP (91-02)"       Gini_Prov31_ObsOff
+> _NO     1391 1402
+(21 observations deleted)
+
+Time variable: Year_SH, 1391 to 1402
+        Delta: 1 unit
+
+--- [Prov31 Official Non-Oil GDP (91-02)] (1391-1402, N=12) ---
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =       0.05
+                                                Prob > F          =     0.8239
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |   .1423726   .6231566     0.23   0.824    -1.246107    1.530852
+       _cons |   .3556159   .1460952     2.43   0.035     .0300955    .6811364
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       5.11
+                                                Prob > F          =     0.0328
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |   .8157904   .5112244     1.60   0.145    -.3406795     1.97226
+     t_trend |   .0031539   .0010523     3.00   0.015     .0007735    .0055344
+       _cons |   .1159728   .1414019     0.82   0.433    -.2039005    .4358461
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         11
+Maximum lag = 1                                 F(  1,         9) =       1.03
+                                                Prob > F          =     0.3363
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_Prov3.. |
+         D1. |  -.2461097   .2422898    -1.02   0.336    -.7942072    .3019879
+             |
+       _cons |   .0026257   .0027457     0.96   0.364    -.0035855     .008837
+------------------------------------------------------------------------------
+
+. run_comov_pair "Prov31 Pure VIIRS NTL 10km (92-03)"        Gini_Prov31_PureVI
+> IRS_10km 1392 1403
+(21 observations deleted)
+
+Time variable: Year_SH, 1392 to 1403
+        Delta: 1 unit
+
+--- [Prov31 Pure VIIRS NTL 10km (92-03)] (1392-1403, N=12) ---
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =      19.61
+                                                Prob > F          =     0.0013
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_~S_10km |   .7681683   .1734786     4.43   0.001     .3816339    1.154703
+       _cons |   .1980182    .041747     4.74   0.001         .105    .2910364
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       9.82
+                                                Prob > F          =     0.0055
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_~S_10km |   .8716242   .2368659     3.68   0.005     .3357964    1.407452
+     t_trend |  -.0005107   .0006224    -0.82   0.433    -.0019186    .0008972
+       _cons |   .1855561   .0473603     3.92   0.004     .0784197    .2926925
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         11
+Maximum lag = 1                                 F(  1,         9) =       2.04
+                                                Prob > F          =     0.1867
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Gini_~S_10km |
+         D1. |   .4853175   .3395294     1.43   0.187    -.2827513    1.253386
+             |
+       _cons |    .000715   .0025582     0.28   0.786    -.0050722    .0065021
+------------------------------------------------------------------------------
+
+. 
+. * ===========================================================================
+> ===
+. * BLOCK C: GENERALIZED ENTROPY GE(alpha) ROBUSTNESS (THEIL GE(1), MLD GE(0), 
+> GE(-1))
+. * ===========================================================================
+> ===
+. run_comov_pair "Prov30 Henderson Composite Theil GE(1)"    Theil_Prov30_HendO
+> ptW_NO  1371 1403
+(0 observations deleted)
+
+Time variable: Year_SH, 1371 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Henderson Composite Theil GE(1)] (1371-1403, N=33) ---
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  1,        31) =      10.86
+                                                Prob > F          =     0.0025
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Theil_P~W_NO |   .6935622    .210479     3.30   0.002     .2642874    1.122837
+       _cons |   .3425792   .0229739    14.91   0.000     .2957236    .3894349
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  2,        30) =      18.01
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Theil_P~W_NO |  -.1534662   .4036663    -0.38   0.706    -.9778627    .6709303
+     t_trend |  -.0017931   .0006579    -2.73   0.011    -.0031367   -.0004495
+       _cons |   .4523411   .0511146     8.85   0.000     .3479511    .5567311
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         32
+Maximum lag = 1                                 F(  1,        30) =       0.00
+                                                Prob > F          =     0.9465
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+Theil_P~W_NO |
+         D1. |    .031696   .4681178     0.07   0.946    -.9243281    .9877202
+             |
+       _cons |  -.0011059   .0021483    -0.51   0.610    -.0054933    .0032816
+------------------------------------------------------------------------------
+
+. run_comov_pair "Prov30 Henderson Composite MLD GE(0)"      MLD_Prov30_HendOpt
+> W_NO    1371 1403
+(0 observations deleted)
+
+Time variable: Year_SH, 1371 to 1403
+        Delta: 1 unit
+
+--- [Prov30 Henderson Composite MLD GE(0)] (1371-1403, N=33) ---
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  1,        31) =      12.11
+                                                Prob > F          =     0.0015
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+MLD_Pro~W_NO |   .8004736   .2300616     3.48   0.002     .3312598    1.269687
+       _cons |   .3304672   .0245688    13.45   0.000     .2803587    .3805757
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         33
+Maximum lag = 2                                 F(  2,        30) =      19.29
+                                                Prob > F          =     0.0000
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+MLD_Pro~W_NO |  -.0384682    .531008    -0.07   0.943    -1.122931    1.045995
+     t_trend |  -.0016108   .0007685    -2.10   0.045    -.0031804   -.0000413
+       _cons |   .4385082   .0669598     6.55   0.000     .3017581    .5752582
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         32
+Maximum lag = 1                                 F(  1,        30) =       0.00
+                                                Prob > F          =     0.9567
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+MLD_Pro~W_NO |
+         D1. |  -.0297007   .5419525    -0.05   0.957    -1.136515    1.077114
+             |
+       _cons |  -.0012241   .0020738    -0.59   0.559    -.0054593    .0030112
+------------------------------------------------------------------------------
+
+. run_comov_pair "Urban Fixed T5 (10km) Theil GE(1) (92-03)" Theil_Urb_FixT5_10
+> km      1392 1403
+(21 observations deleted)
+
+Time variable: Year_SH, 1392 to 1403
+        Delta: 1 unit
+
+--- [Urban Fixed T5 (10km) Theil GE(1) (92-03)] (1392-1403, N=12) ---
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =       1.54
+                                                Prob > F          =     0.2434
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+The~xT5_10km |   .0486237   .0392202     1.24   0.243    -.0387642    .1360117
+       _cons |   .3626351   .0250946    14.45   0.000     .3067209    .4185494
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       1.14
+                                                Prob > F          =     0.3612
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+The~xT5_10km |   .0200656   .0513633     0.39   0.705    -.0961262    .1362574
+     t_trend |   .0011121   .0013551     0.82   0.433    -.0019535    .0041776
+       _cons |   .3498478   .0286964    12.19   0.000      .284932    .4147636
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         11
+Maximum lag = 1                                 F(  1,         9) =       0.26
+                                                Prob > F          =     0.6193
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+The~xT5_10km |
+         D1. |    .019193    .037301     0.51   0.619    -.0651877    .1035736
+             |
+       _cons |   .0017407   .0026832     0.65   0.533    -.0043291    .0078105
+------------------------------------------------------------------------------
+
+. run_comov_pair "Urban Fixed T5 (10km) MLD GE(0) (92-03)"   MLD_Urb_FixT5_10km
+>         1392 1403
+(21 observations deleted)
+
+Time variable: Year_SH, 1392 to 1403
+        Delta: 1 unit
+
+--- [Urban Fixed T5 (10km) MLD GE(0) (92-03)] (1392-1403, N=12) ---
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =       2.74
+                                                Prob > F          =     0.1289
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+MLD~xT5_10km |   .2304188   .1392282     1.65   0.129    -.0798009    .5406386
+       _cons |    .294505   .0597999     4.92   0.001     .1612624    .4277475
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       1.42
+                                                Prob > F          =     0.2911
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+MLD~xT5_10km |   .1832813   .1712575     1.07   0.312    -.2041301    .5706927
+     t_trend |   .0004607   .0008896     0.52   0.617    -.0015518    .0024731
+       _cons |   .3020456    .063642     4.75   0.001     .1580774    .4460138
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         11
+Maximum lag = 1                                 F(  1,         9) =       0.90
+                                                Prob > F          =     0.3665
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+MLD~xT5_10km |
+         D1. |   .1369818    .144046     0.95   0.366    -.1888728    .4628364
+             |
+       _cons |   .0014071   .0025929     0.54   0.601    -.0044586    .0072727
+------------------------------------------------------------------------------
+
+. run_comov_pair "Urban Fixed T5 (10km) GE(-1) (92-03)"      GEm1_Urb_FixT5_10k
+> m       1392 1403
+(21 observations deleted)
+
+Time variable: Year_SH, 1392 to 1403
+        Delta: 1 unit
+
+--- [Urban Fixed T5 (10km) GE(-1) (92-03)] (1392-1403, N=12) ---
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  1,        10) =       0.49
+                                                Prob > F          =     0.5003
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+GEm~xT5_10km |   .0317867   .0454539     0.70   0.500    -.0694909    .1330643
+       _cons |   .3606707   .0467593     7.71   0.000     .2564845    .4648569
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       2.46
+                                                Prob > F          =     0.1401
+
+------------------------------------------------------------------------------
+             |             Newey–West
+   HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+GEm~xT5_10km |  -.1429678   .0776678    -1.84   0.099    -.3186646     .032729
+     t_trend |   .0037567   .0017113     2.20   0.056    -.0001145     .007628
+       _cons |   .4280698   .0387467    11.05   0.000     .3404187    .5157208
+------------------------------------------------------------------------------
+
+Regression with Newey–West standard errors      Number of obs     =         11
+Maximum lag = 1                                 F(  1,         9) =       0.03
+                                                Prob > F          =     0.8769
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ D.HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+GEm~xT5_10km |
+         D1. |   .0144861   .0909189     0.16   0.877    -.1911867    .2201589
+             |
+       _cons |   .0018654   .0030047     0.62   0.550    -.0049316    .0086625
+------------------------------------------------------------------------------
+
+. 
+. * ===========================================================================
+> ===
+. * BLOCK D: MULTIVARIATE HORSE-RACE IN VIIRS ERA (1392-1403): URBAN vs. 31-PRO
+> VINCE
+. * ===========================================================================
+> ===
+. preserve
+
+. keep if inrange(Year_SH, 1392, 1403)
+(21 observations deleted)
+
+. tsset Year_SH
+
+Time variable: Year_SH, 1392 to 1403
+        Delta: 1 unit
+
+. foreach v in HIES_Gini Gini_Urb_FixT5_10km Gini_Prov31_VIIRSChain_NO {
+  2.     quietly summarize `v'
+  3.     gen double z_`v' = (`v' - r(mean)) / r(sd)
+  4. }
+
+. di _n "=== MULTIVARIATE STANDARDIZED HORSE-RACE (1392-1403 SH, Newey-West lag
+>  1) ==="
+
+=== MULTIVARIATE STANDARDIZED HORSE-RACE (1392-1403 SH, Newey-West lag 1) ===
+
+. newey z_HIES_Gini z_Gini_Urb_FixT5_10km z_Gini_Prov31_VIIRSChain_NO, lag(1)
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  2,         9) =       2.28
+                                                Prob > F          =     0.1579
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ z_HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+z_Gini_Urb~m |   .6726772   .3160719     2.13   0.062    -.0423272    1.387681
+z_Gini_Pro~O |    .201103   .2462766     0.82   0.435    -.3560134    .7582193
+       _cons |   1.19e-15   .2707476     0.00   1.000    -.6124736    .6124736
+------------------------------------------------------------------------------
+
+. newey z_HIES_Gini z_Gini_Urb_FixT5_10km z_Gini_Prov31_VIIRSChain_NO t_trend, 
+> lag(1)
+
+Regression with Newey–West standard errors      Number of obs     =         12
+Maximum lag = 1                                 F(  3,         8) =       1.88
+                                                Prob > F          =     0.2105
+
+------------------------------------------------------------------------------
+             |             Newey–West
+ z_HIES_Gini | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+z_Gini_Urb~m |   .3866195   .3112624     1.24   0.249    -.3311529    1.104392
+z_Gini_Pro~O |   .4030167   .3407002     1.18   0.271    -.3826394    1.188673
+     t_trend |   .1194249   .0774061     1.54   0.161    -.0590739    .2979238
+       _cons |  -3.164761   1.922288    -1.65   0.138    -7.597565    1.268043
+------------------------------------------------------------------------------
+
+. restore
+
+. 
+. postclose `mem2'
+
+. 
+. * Export all Stata co-movement regression results to CSV and LaTeX
+. use "`comov_res'", clear
+
+. list Series_Label Window N_yrs r_pearson b_lvl p_lvl r_det b_det p_det r_fd, 
+> clean noobs
+
+                                  Series_Label      Window   N_yrs    r_pearson
+>         b_lvl       p_lvl        r_det        b_det       p_det         r_fd 
+>  
+           Prov30 Observed Non-Oil GDP (83-02)   1383-1402      20    .49196354
+>     1.3174175   .01518062    .28095703     .8451937   .37291603   -.03901689 
+>  
+       Prov30 Henderson Composite (Full 71-03)   1371-1403      33    .61714884
+>     .59799182   .00083416   -.10214995   -.16858513   .69225993    -.0630995 
+>  
+     Prov30 Henderson Composite (Census 75-03)   1375-1403      29    .65835444
+>     .94705839   .00017454    .08475051    .19932964   .79239732    -.0831023 
+>  
+     Prov30 Henderson Composite (ObsEra 83-03)   1383-1403      21     .4681707
+>     1.3556208   .00838333    .15738124    .63176881   .58599657   -.09965806 
+>  
+        Prov30 Lessmann Chain-Ext (Full 71-03)   1371-1403      33     .6328469
+>     .62740406   .00081047   -.02703132   -.04378149   .92589002   -.01216918 
+>  
+      Prov30 Lessmann Chain-Ext (RegAcc 79-03)   1379-1403      25    .66010615
+>     1.3434747   .00015627    .29043543    .78029389   .39254895   -.04093008 
+>  
+        Prov30 Lessmann Pure Dataset A (71-03)   1371-1403      33    .59374377
+>     .54935555   .00022613   -.25082562   -.43922149    .1194813   -.15581198 
+>  
+        Prov30 Lessmann Pure Dataset A (75-03)   1375-1403      29    .61521652
+>     .83272942   .00002147    -.1370215   -.35435154   .41919047   -.20958249 
+>  
+        Prov30 Lessmann Exact Eq.1 CRS (71-03)   1371-1403      33     -.115794
+>    -.82963943   .61360437   -.40035165   -2.0714044   .00207239   -.14817919 
+>  
+         Prov30 Henderson + Exact Eq.1 (71-03)   1371-1403      33    .28388611
+>     1.2505223   .06747428    .05701128    .18844648   .70941839   -.09397301 
+>  
+          Prov31 Lessmann Pure 31-Prov (71-03)   1371-1403      33    .54457239
+>     .59582474   .00055035   -.29901536   -.52181761   .03576631   -.16116475 
+>  
+         Prov30 Pure Combined NTL 10km (71-03)   1371-1403      33   -.55802577
+>    -.59326958   .00001546    .13326394    .19180306   .63202388    .10359274 
+>  
+      Urban Fixed-2018 T5 (10km Static, 92-03)   1392-1403      12    .64443595
+>     .46287085   .05157472    .48463986    .44516832   .07699526    .32191695 
+>  
+      Urban Fixed-2018 T5 (10km Static, 91-03)   1391-1403      13    .74833862
+>     .52920356   .00609081     .5467185    .50472475   .02012202    .31945681 
+>  
+     Urban Fixed-2018 T5 (10km Dynamic, 92-03)   1392-1403      12    .67690021
+>     .49299921   .03218676    .53892728    .48726841   .04392856    .34122402 
+>  
+      Urban Fixed-2018 T3 (10km Static, 92-03)   1392-1403      12    .68207278
+>     .52977293    .0338686    .55032472    .49580075   .05028069    .32172752 
+>  
+         Urban Dynamic T5 (10km Static, 92-03)   1392-1403      12    .58709641
+>     .41351437   .10738536     .4244153    .32453835   .18761397    .15320955 
+>  
+    Urban Unmasked T5 [Placebo/Flares] (92-03)   1392-1403      12    .38527476
+>     .13434635   .33754058    .17655982    .06305139   .63415907    .14914964 
+>  
+       Prov31 VIIRS+GDP Chain Forecast (92-03)   1392-1403      12    .10663785
+>     .17835197   .65890339    .52594088    .92940729   .13505095   -.20095331 
+>  
+           Prov31 Official Non-Oil GDP (91-02)   1391-1402      12    .05901671
+>     .14237261   .82388511    .45567042    .81579042   .14500722   -.22197603 
+>  
+            Prov31 Pure VIIRS NTL 10km (92-03)   1392-1403      12    .81703626
+>     .76816829   .00127804    .76257081    .87162417   .00507687    .44190414 
+>  
+        Prov30 Henderson Composite Theil GE(1)   1371-1403      33    .57787813
+>     .69356223   .00246814   -.09261509   -.15346621   .70648959    .01434322 
+>  
+          Prov30 Henderson Composite MLD GE(0)   1371-1403      33    .62404201
+>      .8004736   .00151436   -.01963675   -.03846819   .94272964   -.01229056 
+>  
+     Urban Fixed T5 (10km) Theil GE(1) (92-03)   1392-1403      12    .44885668
+>     .04862375   .24336711    .13652946    .02006559   .70513439    .15864527 
+>  
+       Urban Fixed T5 (10km) MLD GE(0) (92-03)   1392-1403      12    .54900107
+>     .23041882    .1289308    .30850288    .18328134   .31238559    .27689994 
+>  
+          Urban Fixed T5 (10km) GE(-1) (92-03)   1392-1403      12    .17864822
+>     .03178669   .50029606   -.49372711   -.14296781   .09879218    .05460818 
+>  
+
+. export delimited using "$cdata\Stata_HIES_Comovement_Results.csv", replace
+file c:\Users\ars\Desktop\Econ\Thesis\Carbon\Data\Stata_HIES_Comovement_Results
+> .csv saved
+
+. 
+. file open tex2 using "$ctab\Stata_Table2_HIES_Comovement.tex", write replace
+
+. file write tex2 "\begin{table}[htbp]\centering" _n
+
+. file write tex2 "\caption{Stata 17 Time-Series Co-Movement Regressions: Spati
+> al Inequality vs.\ National HIES Individual Gini}" _n
+
+. file write tex2 "\label{tab:stata_comov}" _n
+
+. file write tex2 "\resizebox{\textwidth}{!}{%" _n
+
+. file write tex2 "\begin{tabular}{llccccccccc}" _n
+
+. file write tex2 "\toprule" _n
+
+. file write tex2 "Spatial Inequality Series & Window & \$T\$ & \$r_{\text{lvl}
+> }\$ & \$\hat{b}_{\text{lvl}}\$ & (HAC SE) & \$r_{\text{det}}\$ & \$\hat{b}_{\
+> text{det}}\$ & (HAC SE) & \$r_{\Delta}\$ & \$\hat{b}_{\Delta}\$ \\" _n
+
+. file write tex2 "\midrule" _n
+
+. local nr = _N
+
+. forvalues i = 1/`nr' {
+  2.     local sl = Series_Label[`i']
+  3.     local sl_c : subinstr local sl "_" "\_", all
+  4.     local wn = Window[`i']
+  5.     local nn = N_yrs[`i']
+  6.     local rl : display %6.3f r_pearson[`i']
+  7.     local bl : display %6.3f b_lvl[`i']
+  8.     local sel : display %6.3f se_lvl_hac[`i']
+  9.     local rd : display %6.3f r_det[`i']
+ 10.     local bd : display %6.3f b_det[`i']
+ 11.     local sed : display %6.3f se_det_hac[`i']
+ 12.     local rf : display %6.3f r_fd[`i']
+ 13.     local bf : display %6.3f b_fd[`i']
+ 14.     file write tex2 "`sl_c' & `wn' & `nn' & `rl' & `bl' & (`sel') & `rd' &
+>  `bd' & (`sed') & `rf' & `bf' \\" _n
+ 15. }
+
+. file write tex2 "\bottomrule" _n
+
+. file write tex2 "\end{tabular}%" _n
+
+. file write tex2 "}" _n
+
+. file write tex2 "\end{table}" _n
+
+. file close tex2
+
+. 
+. log close
+      name:  <unnamed>
+       log:  c:\Users\ars\Desktop\Econ\Thesis\Carbon\Tables\Stata_Log_02_HIES_C
+> omovement.log
+  log type:  text
+ closed on:  18 Dec 2026, 18:43:10
+-------------------------------------------------------------------------------

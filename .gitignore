@@ -8,14 +8,12 @@ venv/
 # Jupyter
 .ipynb_checkpoints/
 
-# Data: raw and intermediate files are not tracked (see data/README.md)
+# Raw and heavy geospatial inputs are excluded (see data/README.md)
 data/*
 !data/README.md
 !data/shapefile/
-!data/Province_growth_2013-2024/
 
-# Stata
-*.log
+# Stata temporary files
 *.smcl
 
 # OS / editors
@@ -25,7 +23,7 @@ desktop.ini
 .vscode/
 .idea/
 
-# LaTeX build files
+# LaTeX build artifacts
 *.aux
 *.out
 *.toc

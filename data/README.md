@@ -1,24 +1,21 @@
-# Data
+# Data Sources & Directory Guide
 
-Only small, redistributable files are tracked in this repository:
+Only small, redistributable boundary files are tracked in `data/`:
 
 | Path | Description |
 |---|---|
 | `shapefile/iran.*` | Provincial boundaries of Iran (ESRI shapefile, 31 provinces) |
-| `Province_growth_2013-2024/Province_growth_2013_2024.csv` | Provincial NTL change between 2013 and 2024 |
 
-All other inputs are excluded by `.gitignore`. To reproduce the analysis, place them
-in the folders below (paths are relative to the repository root):
+Large satellite GeoTIFFs, GHSL grids, and Statistical Center of Iran (SCI) Excel releases are excluded via `.gitignore`. To reproduce the full pipeline from scratch, place raw inputs in the `My_thesis/Data/` layout expected by `src/01_data_pipeline/`:
 
-| Expected path | Content | Source |
+| Input Folder | Content | Source |
 |---|---|---|
-| `Master_NTL/Iran_Monthly_sum&meanNTL_Master_2012_2024.csv` | Monthly provincial nighttime-light sums and means, 2012–2024 | Satellite NTL composites aggregated to provinces |
-| `Iran_Province_NTL_Annual/Iran_Annual_NTL_Master_2012_2024.csv` | Annual provincial NTL, 2012–2024 | Aggregated from the monthly series |
-| `GDP/ts_hesab_mantagheii_jari_sabet_1390-1400-*.xlsx` | Provincial accounts (current and constant prices), 1390–1400 | Statistical Centre of Iran |
-| `GDP/Iran_GDP_Quarterly.xlsx` | National quarterly GDP (total and non-oil) | Statistical Centre of Iran |
-| `Pop/Population_90_95.xlsx` | Provincial population, 1390–1395 | Census of Population and Housing, Statistical Centre of Iran |
-| `CPI/ts_national_*.xlsx` | National consumer price index | Statistical Centre of Iran |
-| `Validation/HIES_exp_per_capita_provincial_real.xlsx` | Real household expenditure per capita by province | Household Income and Expenditure Survey (via `hbsir`) |
+| `Harmonized_NTL_1992_2024/` | 34 annual harmonized DMSP/VIIRS GeoTIFFs (1992–2024) | Li et al. (2020) v10 (`10.6084/m9.figshare.9828827`) |
+| `Urban_NTL/Iran_Urban_Panel/rasters/` & `Iran_Urban_2018/` | Annual 500 m VIIRS `average_masked` GeoTIFFs (`EPSG:6933`, 2012–2024) | Earth Observation Group (EOG) via Google Earth Engine |
+| `GHSL/` | `GHS_SMOD` (2020) and `GHS_POP` (2010, 2015, 2020, 2025) clipped to Iran | European Commission JRC (R2023A) |
+| `Gas_Flares/` | `Iran_Gas_Flares_UniqueSites_2012_2025.csv` & `Iran_Gas_Flares_Panel_2012_2025.csv` | World Bank GFMR / VIIRS Nightfire |
+| `GDP/` | Provincial accounts (`1390–1402 SH` base 1400; archival `1379–1393 SH`) & Annual National Accounts (`1340–1402 SH` base 1400) | Statistical Center of Iran (SCI) |
+| `Pop/` & `CPI/` | Provincial population series (`1379–1404 SH`) & national CPI | Statistical Center of Iran (SCI) |
+| `Gini/` & `Validation/` | Official national household expenditure Gini (`1363–1403 SH`) & HIES microdata summaries | SCI / HIES (`hbsir`) |
 
-The intermediate files (`Iran_NTL/`, `GDP_per_capita/`, `Pop/Province_Population_1390_1404.xlsx`,
-`Validation/*.dta`, …) are produced by the scripts in `src/data_prep/` and the notebooks.
+Derived aggregate inequality indices, Stata 17 regression tables, logs, and publication figures are tracked directly in `output/` so every table and chart in the writing sample can be inspected without downloading raw rasters.
