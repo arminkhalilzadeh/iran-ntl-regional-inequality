@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this code or derived series, please cite it as below."
-title: "Places and People: Spatial Inequality Across Iranian Provinces and Cities and Its Co-Movement with Interpersonal Inequality, 1992–2024"
+title: "Places and People: Measuring Spatial Inequality in Iran with Nighttime Lights, 1992–2024"
 type: software
 authors:
   - family-names: Khalilzadeh
@@ -9,7 +9,7 @@ authors:
     email: arminkhalilzadeh@gmail.com
 repository-code: "https://github.com/arminkhalilzadeh/iran-ntl-regional-inequality"
 license: MIT
-date-released: 2026-12-18
+date-released: 2026-12-25
 keywords:
   - nighttime lights
   - VIIRS
